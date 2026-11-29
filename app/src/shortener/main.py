@@ -61,4 +61,4 @@ def follow(code: str) -> RedirectResponse:
     url = store.get(code)
     if url is None:
         raise HTTPException(status_code=404, detail="link not found")
-    return RedirectResponse(url, status_code=307) 
+    return RedirectResponse(url, status_code=307)
