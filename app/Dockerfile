@@ -11,7 +11,6 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
-# Install app dependencies, then remove pip from the venv: it's not needed at runtime
 RUN pip install -r requirements.txt && \
     pip uninstall -y pip
 
@@ -26,7 +25,6 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src
 
-# OS security fixes, remove the base image's pip, then create the app user
 RUN apt-get update && \
     apt-get upgrade -y && \
     rm -rf /var/lib/apt/lists/* && \
