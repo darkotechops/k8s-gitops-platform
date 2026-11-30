@@ -205,14 +205,9 @@ jobs:
           kubectl -n shortener port-forward svc/shortener 8080:80 > /dev/null 2>&1 &
           ./scripts/smoke-test.sh http://localhost:8080
 
-      - name: Load k6 image into kind
-        run: |
-          docker pull grafana/k6:${K6_VERSION}
-          kind load docker-image grafana/k6:${K6_VERSION} --name ci
-
       - name: Load test (k6 inside the cluster, SLO thresholds)
         run: |
-          kubectl -n shortener run k6 -i --rm --restart=Never --quiet \
+          kubectl -n shortener run k6 -i --rm --restart=Never --quiet --pod-running-timeout=3m \
             --image=grafana/k6:${K6_VERSION} \
             --env BASE_URL=http://shortener.shortener.svc \
             -- run - < perf/k6/load.js
