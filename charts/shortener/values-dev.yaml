@@ -1,5 +1,5 @@
 # Dev environment. Argo CD deploys exactly this image tag.
 # To deploy a new version: change the tag in a pull request.
 image:
-  tag: sha-6245e46
+  tag: sha-35a6714
 logLevel: DEBUG
