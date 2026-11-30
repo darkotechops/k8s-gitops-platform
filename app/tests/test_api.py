@@ -33,3 +33,11 @@ def test_invalid_url_is_rejected():
 def test_unknown_code_returns_404():
     assert client.get("/links/doesnotexist").status_code == 404
     assert client.get("/doesnotexist", follow_redirects=False).status_code == 404
+
+
+def test_metrics_are_exposed():
+    client.get("/healthz")
+    body = client.get("/metrics").text
+    assert "http_requests_total" in body
+    assert 'route="/healthz"' in body
+    assert "http_request_duration_seconds_bucket" in body

@@ -4,10 +4,12 @@ import logging
 import os
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, HttpUrl
 
 from shortener import __version__
+from shortener.metrics import LINKS_STORED, MetricsMiddleware
 from shortener.store import LinkStore
 
 logging.basicConfig(
@@ -17,6 +19,7 @@ logging.basicConfig(
 log = logging.getLogger("shortener")
 
 app = FastAPI(title="shortener", version=__version__)
+app.add_middleware(MetricsMiddleware)
 store = LinkStore()
 
 
@@ -41,9 +44,15 @@ def readyz() -> dict:
     return {"status": "ready", "version": __version__}
 
 
+@app.get("/metrics", include_in_schema=False)
+def metrics() -> PlainTextResponse:
+    return PlainTextResponse(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
 @app.post("/links", response_model=LinkOut, status_code=201)
 def create_link(body: LinkIn) -> LinkOut:
     code = store.create(str(body.url))
+    LINKS_STORED.set(store.count())
     log.info("created link code=%s", code)
     return LinkOut(code=code, url=str(body.url))
 
