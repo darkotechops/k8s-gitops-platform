@@ -11,7 +11,9 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# Install app dependencies, then remove pip from the venv: it's not needed at runtime
+RUN pip install -r requirements.txt && \
+    pip uninstall -y pip
 
 # ---- Stage 2: small runtime image ------------------------------------------
 FROM python:3.12-slim AS runtime
@@ -24,9 +26,11 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src
 
+# OS security fixes, remove the base image's pip, then create the app user
 RUN apt-get update && \
     apt-get upgrade -y && \
     rm -rf /var/lib/apt/lists/* && \
+    /usr/local/bin/python -m pip uninstall -y pip && \
     groupadd --system --gid 10001 app && \
     useradd --system --uid 10001 --gid app --no-create-home app
 
