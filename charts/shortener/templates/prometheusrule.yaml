@@ -1,0 +1,40 @@
+{{- if .Values.monitoring.alerts.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "shortener.fullname" . }}
+  labels:
+    {{- include "shortener.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: shortener.rules
+      rules:
+        - alert: ShortenerDown
+          expr: absent(up{namespace="{{ .Release.Namespace }}", service="{{ include "shortener.fullname" . }}"} == 1)
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Shortener has no healthy scrape target for 2 minutes"
+        - alert: ShortenerHighErrorRate
+          expr: |
+            (sum(rate(http_requests_total{namespace="{{ .Release.Namespace }}", status=~"5.."}[5m])) or vector(0))
+              /
+            sum(rate(http_requests_total{namespace="{{ .Release.Namespace }}"}[5m]))
+              > {{ .Values.monitoring.alerts.errorRatio }}
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Shortener 5xx error ratio above {{ .Values.monitoring.alerts.errorRatio }} for 5 minutes"
+        - alert: ShortenerHighLatencyP95
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le) (rate(http_request_duration_seconds_bucket{namespace="{{ .Release.Namespace }}"}[5m]))
+            ) > {{ .Values.monitoring.alerts.latencyP95Seconds }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Shortener P95 latency above {{ .Values.monitoring.alerts.latencyP95Seconds }}s for 10 minutes"
+{{- end }}
