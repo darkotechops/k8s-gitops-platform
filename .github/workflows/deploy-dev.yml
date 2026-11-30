@@ -1,0 +1,51 @@
+name: Deploy to dev
+
+# When CI succeeds on main (i.e. a new image was built and pushed),
+# open a PR that points dev at that image, start CI on it, and auto-merge.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write       # push the deploy branch
+  pull-requests: write  # open and auto-merge the PR
+  actions: write        # start CI on the deploy branch
+
+jobs:
+  open-deploy-pr:
+    name: Open deploy PR
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Create deploy branch, PR and start CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          TAG="sha-${HEAD_SHA:0:7}"
+          BRANCH="deploy/dev-${TAG}"
+          CURRENT=$(awk '/^  tag:/ {print $2}' charts/shortener/values-dev.yaml)
+          if [ "$CURRENT" = "$TAG" ]; then
+            echo "dev already runs $TAG, nothing to do"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          sed -i "s/^  tag: .*/  tag: ${TAG}/" charts/shortener/values-dev.yaml
+          git commit -am "Deploy ${TAG} to dev"
+          git push -u origin "$BRANCH"
+
+          gh pr create --base main --head "$BRANCH" \
+            --title "Deploy ${TAG} to dev" \
+            --body "Automated deploy PR. Promotes the image built and scanned by CI run ${RUN_URL} to the dev environment. Argo CD deploys it after merge."
+          gh workflow run ci.yml --ref "$BRANCH"
+          gh pr merge "$BRANCH" --auto --squash
