@@ -12,7 +12,8 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "shortener.labels" . | nindent 8 }}
+        {{- include "shortener.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/version: {{ .Values.image.tag | default .Chart.AppVersion | quote }}
     spec:
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
