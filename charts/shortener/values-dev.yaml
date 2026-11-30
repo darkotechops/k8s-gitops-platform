@@ -3,3 +3,10 @@
 image:
   tag: sha-6245e46
 logLevel: DEBUG
+monitoring:
+  serviceMonitor:
+    enabled: true
+  dashboard:
+    enabled: true
+  alerts:
+    enabled: true

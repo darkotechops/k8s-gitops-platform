@@ -184,6 +184,8 @@ jobs:
       - name: Helm lint and required-tag guard
         run: |
           helm lint charts/shortener --set image.tag=ci
+          helm lint charts/shortener -f charts/shortener/values-dev.yaml
+          helm template shortener charts/shortener -f charts/shortener/values-dev.yaml > /dev/null
           if helm template shortener charts/shortener > /dev/null 2>&1; then
             echo "ERROR: chart rendered without image.tag"; exit 1
           fi
