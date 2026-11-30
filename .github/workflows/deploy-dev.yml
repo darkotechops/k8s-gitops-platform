@@ -1,7 +1,8 @@
 name: Deploy to dev
 
-# When CI succeeds on main (i.e. a new image was built and pushed),
-# open a PR that points dev at that image, start CI on it, and auto-merge.
+# When CI succeeds on main (a new image was built and pushed), open a PR that
+# points dev at that image and auto-merge it once CI passes. The PR is opened
+# by a GitHub App, so CI runs on it like on any other PR.
 on:
   workflow_run:
     workflows: [CI]
@@ -9,9 +10,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: write       # push the deploy branch
-  pull-requests: write  # open and auto-merge the PR
-  actions: write        # start CI on the deploy branch
+  contents: read
 
 jobs:
   open-deploy-pr:
@@ -19,13 +18,22 @@ jobs:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     steps:
+      - name: Get a short-lived token for the deploy bot
+        id: bot
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.DEPLOY_BOT_APP_ID }}
+          private-key: ${{ secrets.DEPLOY_BOT_PRIVATE_KEY }}
+
       - uses: actions/checkout@v7
         with:
           ref: main
+          token: ${{ steps.bot.outputs.token }}
 
-      - name: Create deploy branch, PR and start CI
+      - name: Create deploy branch and PR
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT_SLUG: ${{ steps.bot.outputs.app-slug }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: |
@@ -37,8 +45,9 @@ jobs:
             exit 0
           fi
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BOT_ID=$(gh api "/users/${BOT_SLUG}[bot]" --jq .id)
+          git config user.name "${BOT_SLUG}[bot]"
+          git config user.email "${BOT_ID}+${BOT_SLUG}[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
           sed -i "s/^  tag: .*/  tag: ${TAG}/" charts/shortener/values-dev.yaml
           git commit -am "Deploy ${TAG} to dev"
@@ -46,6 +55,5 @@ jobs:
 
           gh pr create --base main --head "$BRANCH" \
             --title "Deploy ${TAG} to dev" \
-            --body "Automated deploy PR. Promotes the image built and scanned by CI run ${RUN_URL} to the dev environment. Argo CD deploys it after merge."
-          gh workflow run ci.yml --ref "$BRANCH"
+            --body "Automated deploy PR from ${BOT_SLUG}. Promotes the image built and scanned by CI run ${RUN_URL} to the dev environment. Argo CD deploys it after merge."
           gh pr merge "$BRANCH" --auto --squash
