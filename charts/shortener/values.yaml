@@ -1,0 +1,33 @@
+# One replica: links are stored in memory, so replicas would not share data.
+replicaCount: 1
+
+image:
+  repository: ghcr.io/darkotechops/shortener
+  tag: ""  # required: an immutable tag such as sha-1621e98
+  pullPolicy: IfNotPresent
+
+logLevel: INFO
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
