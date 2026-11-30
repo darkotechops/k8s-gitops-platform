@@ -49,7 +49,7 @@ def metrics() -> PlainTextResponse:
     return PlainTextResponse(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
-@app.post("/links", response_model=LinkOut, status_code=200)
+@app.post("/links", response_model=LinkOut, status_code=201)
 def create_link(body: LinkIn) -> LinkOut:
     code = store.create(str(body.url))
     LINKS_STORED.set(store.count())
