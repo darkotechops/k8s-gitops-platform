@@ -167,6 +167,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Image tags in values files exist in GHCR
+        run: |
+          set -euo pipefail
+          for f in charts/shortener/values-dev.yaml charts/shortener/values-staging.yaml; do
+            tag=$(awk '/^  tag:/ {print $2}' "$f")
+            if [ -z "$tag" ]; then echo "::error file=$f::No image tag found"; exit 1; fi
+            if docker manifest inspect "$IMAGE:$tag" > /dev/null; then
+              echo "OK  $f -> $IMAGE:$tag"
+            else
+              echo "::error file=$f::Image $IMAGE:$tag does not exist in GHCR"; exit 1
+            fi
+          done
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Build image
