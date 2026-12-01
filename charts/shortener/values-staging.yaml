@@ -1,0 +1,11 @@
+# Staging environment. Promoted from dev by a reviewed PR, never automatically.
+image:
+  tag: sha-9ea4006
+logLevel: INFO
+monitoring:
+  serviceMonitor:
+    enabled: true
+  dashboard:
+    enabled: false  # dev already ships the dashboard; it has a namespace selector
+  alerts:
+    enabled: true
