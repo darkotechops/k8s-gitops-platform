@@ -1,6 +1,6 @@
 # Staging environment. Promoted from dev by a reviewed PR, never automatically.
 image:
-  tag: sha-9ea4006
+  tag: sha-9c6a0fe
 logLevel: INFO
 monitoring:
   serviceMonitor:
