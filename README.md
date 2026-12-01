@@ -351,12 +351,13 @@ Other settings: auto-merge allowed, branches deleted after merge, and the defaul
 
 The *Deploy to kind and smoke test* job answers a question unit tests can't: **does this image, with this chart, actually run on Kubernetes?**
 
-1. Creates the kind cluster. It downloads a pinned kind version with retries, **verifies its checksum** before running it, and retries cluster creation up to three times. Every retry leaves a warning on the run, so flakiness stays visible (see [incident 10](#10-a-flaky-download-broke-ci-on-main)).
-2. Builds the image as `shortener:ci` and loads it straight into the kind node with `kind load docker-image`. No registry is needed, and PR images are never published.
-3. Runs `helm lint` and `helm template` with the dev values. It also runs a guard that **fails if the chart renders without an image tag**, because Helm 4's `lint` only warns about it (see [incident 4](#4-helm-lint-passed-a-chart-that-could-not-render)).
-4. Installs the chart with `image.pullPolicy=Never` (so the node must use the loaded image) and `--wait --timeout 2m`. If the pod never becomes ready, the job fails.
-5. Runs [`scripts/smoke-test.sh`](scripts/smoke-test.sh) through a port-forward. It waits for readiness, creates a link, follows the redirect, checks the `307` and the `Location` header, and checks that `/metrics` counted the request.
-6. Runs the **k6 load test inside the cluster**:
+1. Checks that the image tags in `values-dev.yaml` and `values-staging.yaml` **exist in GHCR**. A typo in a deploy or promotion PR fails here instead of breaking an environment (see [incident 9](#9-drill-deploying-an-image-that-doesnt-exist)).
+2. Creates the kind cluster. It downloads a pinned kind version with retries, **verifies its checksum** before running it, and retries cluster creation up to three times. Every retry leaves a warning on the run, so flakiness stays visible (see [incident 10](#10-a-flaky-download-broke-ci-on-main)).
+3. Builds the image as `shortener:ci` and loads it straight into the kind node with `kind load docker-image`. No registry is needed, and PR images are never published.
+4. Runs `helm lint` and `helm template` with the dev values. It also runs a guard that **fails if the chart renders without an image tag**, because Helm 4's `lint` only warns about it (see [incident 4](#4-helm-lint-passed-a-chart-that-could-not-render)).
+5. Installs the chart with `image.pullPolicy=Never` (so the node must use the loaded image) and `--wait --timeout 2m`. If the pod never becomes ready, the job fails.
+6. Runs [`scripts/smoke-test.sh`](scripts/smoke-test.sh) through a port-forward. It waits for readiness, creates a link, follows the redirect, checks the `307` and the `Location` header, and checks that `/metrics` counted the request.
+7. Runs the **k6 load test inside the cluster**:
 
    ```bash
    kubectl -n shortener run k6 -i --rm --restart=Never --quiet \
@@ -366,7 +367,7 @@ The *Deploy to kind and smoke test* job answers a question unit tests can't: **d
    ```
 
    The script is passed through stdin, so no ConfigMap is needed. Traffic goes through the Service's cluster DNS name, which is the same path real clients take and avoids the port-forward bottleneck.
-7. On failure, it prints pods, events and logs, so the cause is in the job log.
+8. On failure, it prints pods, events and logs, so the cause is in the job log.
 
 **The k6 test** ([`perf/k6/load.js`](perf/k6/load.js)) ramps up to 10 virtual users over 20 seconds, holds for 40 seconds and ramps down. Each iteration creates a link and follows it. Redirects aren't followed (`redirects: 0`), so the test measures this service and not the target website. The SLOs are thresholds in code:
 
@@ -739,13 +740,13 @@ Real problems I hit while building this, and what each one taught me.
 
 **Lesson.** GitHub attaches check results to the **commit SHA**, not to the PR. A commit that has passed once counts as passed in every PR that contains it.
 
-### 9. Drill: a broken deploy
+### 9. Drill: deploying an image that doesn't exist
 
-**What happened.** I deployed a release to dev whose new pod couldn't start. The new pod never passed its readiness probe, so the rolling update never removed the old pod. Users kept being served by the old version, with no downtime.
+**What happened.** On purpose, I merged a PR that set dev's image tag to `sha-doesnotexist`, while a loop sent a request to the service every 2 seconds. **CI passed**, because nothing checked that the tag existed. Argo CD applied the change. The new pod went into `ErrImagePull` / `ImagePullBackOff` (`...:sha-doesnotexist: not found`) and never became ready, so the rolling update never removed the old pod. Argo CD reported the app as `Synced` but `Progressing`, and `kubectl rollout status` kept waiting on *1 old replicas are pending termination*. The traffic loop ran for about 20 minutes, through the broken rollout and the rollback, and every request returned `200`.
 
-**Fix.** `git revert` of the tag change. Argo CD synced back to the previous version.
+**Fix.** I rolled back with `git revert` through a PR. Argo CD synced the previous tag, and Kubernetes deleted the broken pod. The old pod wasn't even restarted: the reverted Deployment matched the ReplicaSet that was still running. Then I closed the gap. CI now checks that every image tag in the values files exists in GHCR, so this PR would have been blocked.
 
-**Lesson.** Readiness probes plus rolling updates turn a bad deploy into a stuck rollout instead of an outage. With GitOps, a rollback is just another reviewed commit.
+**Lesson.** Readiness probes plus rolling updates turn a bad deploy into a stuck rollout instead of an outage, and with GitOps the rollback is just another reviewed commit. But "no downtime" isn't the same as "no problem". A drill is a cheap way to find the checks that should have existed.
 
 ### 10. A flaky download broke CI on main
 
