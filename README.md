@@ -16,6 +16,19 @@ The service (a URL shortener built with FastAPI) is deliberately small. The proj
 
 Everything runs locally on a [kind](https://kind.sigs.k8s.io/) cluster and on free GitHub-hosted runners. No cloud account is needed.
 
+I built this project end to end to practise the day-to-day work of a DevOps and platform engineer: automating delivery, securing the supply chain, running workloads on Kubernetes and keeping them observable. The [incidents section](#incidents-and-lessons-learned) lists the problems I ran into along the way and how I solved them.
+
+### At a glance
+
+| | |
+|---|---|
+| **Checks on every PR** | 5 required, including a real Kubernetes deploy and a k6 load test with SLO thresholds |
+| **Path to dev** | Fully automatic after a merge: image build, a deploy PR from a GitHub App, Argo CD sync |
+| **Path to staging** | A one-line promotion PR that deploys the same image bytes as dev |
+| **Security alerts** | 0 open (down from 238). A fixable HIGH or CRITICAL CVE blocks the build. |
+| **Secrets in Git** | None. The repository is public. |
+| **Incidents documented** | 10, each with what happened, the fix and the lesson |
+
 ## Contents
 
 - [Architecture](#architecture)
@@ -662,7 +675,7 @@ gh run rerun <run-id> --failed      # re-runs only the failed jobs
 | Argo CD: `values-dev.yaml: no such file or directory` | The change is only on a branch | Argo CD reads `main`. Merge the PR first. |
 | Argo CD shows `OutOfSync` for a moment after a manual change | Self-heal is working | Nothing to do. Git wins. |
 | Grafana rejects the admin login | The Secret and the password you're typing don't match (or the browser autofilled an old password) | Recreate the `grafana-admin` Secret, then `kubectl -n monitoring rollout restart deploy/monitoring-grafana` |
-| A PR says *This branch is out-of-date with the base branch* | The strict status-check policy | Update the branch. For Dependabot PRs, comment `@dependabot rebase`. |
+| A PR says *This branch is out-of-date with the base branch* | The strict status-check policy: something else merged to `main` first | `gh pr update-branch <number>`. This includes the deploy bot's PRs. For Dependabot PRs, comment `@dependabot rebase`. |
 | `git commit` fails and files are modified | A pre-commit hook fixed something (for example a missing final newline) | `git add` the files and commit again |
 | k6 exits with code 99 | An SLO threshold failed | Check the `THRESHOLDS` section of the k6 output |
 
@@ -722,7 +735,7 @@ Real problems I hit while building this, and what each one taught me.
 
 ### 8. A second PR merged without running CI
 
-**What happened.** Running the same commands twice opened a second PR for a commit that had already passed CI. With auto-merge enabled, it merged instantly, without a new CI run.
+**What happened.** While testing auto-merge, a second PR pointing at a commit that had already passed CI merged instantly, without a new CI run.
 
 **Lesson.** GitHub attaches check results to the **commit SHA**, not to the PR. A commit that has passed once counts as passed in every PR that contains it.
 
@@ -767,6 +780,7 @@ This is a portfolio platform on a laptop, so some production pieces are delibera
 - [ ] **Secrets through Git**, safely, with Sealed Secrets or External Secrets Operator.
 - [ ] **Alert routing**: Alertmanager receivers for Slack or e-mail.
 - [ ] **Automated promotion to staging**: a workflow that opens the promotion PR after dev has been healthy.
+- [ ] **Keep deploy PRs up to date automatically.** With the strict up-to-date rule, any merge to `main` leaves an open deploy PR behind, and today I update it by hand. A merge queue, or a small workflow that updates the bot's branches, would remove that step.
 - [ ] **Publish only what was tested**: push the image after the kind test passes, and test the exact digest that gets published.
 - [ ] **Image signing** with cosign (keyless) and signature verification in the cluster.
 - [ ] **Pin GitHub Actions to commit SHAs** instead of tags. Tags can be moved, as the 2025 `tj-actions/changed-files` compromise showed.
