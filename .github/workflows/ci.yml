@@ -180,9 +180,29 @@ jobs:
       - uses: azure/setup-helm@v4
 
       - name: Create kind cluster
-        uses: helm/kind-action@v1
-        with:
-          cluster_name: ci
+        env:
+          KIND_VERSION: v0.31.0   # bump by hand; Dependabot doesn't track this
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+
+          # Download kind with retries, and verify the checksum before running it
+          url="https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o kind "$url"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o kind.sha256 "${url}.sha256sum"
+          echo "$(cut -d' ' -f1 kind.sha256)  kind" | sha256sum -c -
+          sudo install -m 0755 kind /usr/local/bin/kind
+          kind version
+
+          # Creating the cluster pulls the node image, which can also hit a network blip
+          for attempt in 1 2 3; do
+            if kind create cluster --name ci --wait 2m; then break; fi
+            if [ "$attempt" -eq 3 ]; then echo "::error::kind cluster creation failed 3 times"; exit 1; fi
+            echo "::warning::kind create cluster failed (attempt $attempt), retrying in 15s"
+            kind delete cluster --name ci || true
+            sleep 15
+          done
+          kubectl cluster-info
 
       - name: Load image into kind
         run: kind load docker-image shortener:ci --name ci
