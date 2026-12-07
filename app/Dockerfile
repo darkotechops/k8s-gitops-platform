@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- Stage 1: install dependencies -----------------------------------------
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -15,7 +15,7 @@ RUN pip install -r requirements.txt && \
     pip uninstall -y pip
 
 # ---- Stage 2: small runtime image ------------------------------------------
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 LABEL org.opencontainers.image.source="https://github.com/darkotechops/k8s-gitops-platform" \
       org.opencontainers.image.description="Shortener API for the k8s-gitops-platform demo"
